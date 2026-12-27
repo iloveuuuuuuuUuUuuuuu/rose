@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>я люблю тебя</title>
+<meta name="claude:search" content="Анимированная роза из слов «я люблю тебя»: распускается, пока держишь палец, а потом превращается в бьющееся сердце. Открытка-признание на тёмно-бордовом фоне.">
+<style>
+  :root { color-scheme: dark; --edge: #140a10; --center: #441224; box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  html, body { height: 100%; margin: 0; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); background: var(--edge); }
+  body { display: flex; align-items: center; justify-content: center; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 50%, var(--center), var(--edge) 75%); }
+  canvas { width: min(100vw, 69vh); max-height: 100%; aspect-ratio: 540 / 780; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Роза из слов «я люблю тебя»"></canvas>
+<script>
+const WORD = "я люблю тебя•", TITLE = "я люблю тебя";
+const W = 540, H = 780, CW = 5, CH = 7, COLS = W / CW, ROWS = H / CH, N = 46;
+const LAYERS = [[3,.30],[4,.42],[5,.55],[5,.67],[6,.80],[7,.92]];
+const clamp = x => Math.min(1, Math.max(0, x));
+const ease = x => (x = clamp(x), x * x * (3 - 2 * x));
+const mix = (a, b, k) => a + (b - a) * k;
+
+const STOPS = [[0,[70,6,24]],[.45,[190,20,52]],[.75,[232,90,108]],[1,[255,225,225]]];
+function color(l) {
+  const s = l / 31;
+  let j = 1; while (j < 3 && s > STOPS[j][0]) j++;
+  const [a, p] = STOPS[j - 1], [b, q] = STOPS[j];
+  return `rgb(${p.map((v, i) => Math.round(mix(v, q[i], (s - a) / (b - a))))})`;
+}
+
+function make(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; }
+function glyph(ch, fill, back) {
+  const [c, g] = make(CW * 2, CH * 2);
+  g.scale(2, 2);
+  if (back) { g.globalAlpha = .34; g.fillStyle = back; g.fillRect(0, 0, CW, CH); g.globalAlpha = 1; }
+  g.font = "bold 8px Menlo, Consolas, monospace"; g.textBaseline = "top";
+  g.fillStyle = fill; g.fillText(ch, 0, 0);
+  return c;
+}
+const chars = [...WORD];
+const glyphs = Array.from({length: 32}, (_, l) => chars.map(ch => glyph(ch, color(l), color(l))));
+const yellow = chars.map(ch => glyph(ch, "#ffcd5a"));
+
+const depth = new Float32Array(COLS * ROWS), level = new Int8Array(COLS * ROWS);
+const P = new Float32Array(N * N * 3);
+
+function render(t) {
+  const bloom = ease((t - .7) / 4.3), yaw = t * .45;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(.55), sp = Math.sin(.55);
+  const scale = 255 * mix(.35, 1, ease(t / 4.5));
+  const lm = Math.hypot(-.55, .35, .75), lx = -.55 / lm, ly = .35 / lm, lz = .75 / lm;
+  depth.fill(-1e9); level.fill(-1);
+  LAYERS.forEach(([k, length], layer) => {
+    const tilt = mix(.06, .20 + layer * .21, bloom), curl = mix(-.35, -.25 + layer * .13, bloom);
+    for (let i = 0; i < k; i++) {
+      const phi = 2 * Math.PI * i / k + layer * 2.4 + yaw;
+      for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+        const u = .03 + .97 * b / (N - 1), v = -1 + 2 * a / (N - 1);
+        const bend = tilt + curl * u * u;
+        const th = phi + v * 1.35 * Math.PI / k * Math.sqrt(Math.sin(Math.PI * u * .79));
+        const len = u * length * (1 - .13 * v ** 4);
+        const r = len * Math.sin(bend) + .015 * layer, n = (a * N + b) * 3;
+        P[n] = r * Math.cos(th); P[n+1] = r * Math.sin(th); P[n+2] = len * Math.cos(bend) - .035 * layer;
+      }
+      for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+        const n = (a * N + b) * 3;
+        const u1 = (a * N + Math.min(b + 1, N - 1)) * 3, u0 = (a * N + Math.max(b - 1, 0)) * 3;
+        const v1 = (Math.min(a + 1, N - 1) * N + b) * 3, v0 = (Math.max(a - 1, 0) * N + b) * 3;
+        const ax = P[u1]-P[u0], ay = P[u1+1]-P[u0+1], az = P[u1+2]-P[u0+2];
+        const bx = P[v1]-P[v0], by = P[v1+1]-P[v0+1], bz = P[v1+2]-P[v0+2];
+        let nx = ay*bz - az*by, ny = az*bx - ax*bz, nz = ax*by - ay*bx;
+        const m = (Math.hypot(nx, ny, nz) + 1e-9) * (ny * sp + nz * cp < 0 ? -1 : 1);
+        const x = P[n], y = P[n+1], z = P[n+2];
+        const cx = Math.floor((W / 2 + x * scale) / CW);
+        const row = Math.floor((H * .52 + (y * cp - z * sp) * scale) / CH);
+        if (cx < 0 || cx >= COLS || row < 0 || row >= ROWS) continue;
+        const cell = row * COLS + cx, d = y * sp + z * cp;
+        if (d <= depth[cell]) continue;
+        const u = .03 + .97 * b / (N - 1), v = -1 + 2 * a / (N - 1);
+        const diffuse = Math.max(0, (nx*lx + ny*ly + nz*lz) / m);
+        const s = (.08 + .55 * diffuse) * (.4 + .6 * u) + .42 * Math.max(u ** 10, v ** 10);
+        depth[cell] = d; level[cell] = Math.floor(clamp(s) * 31);
+      }
+    }
+  });
+}
+
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+canvas.width = W * 2; canvas.height = H * 2; ctx.scale(2, 2);
+const [flower, fg] = make(W * 2, H * 2); fg.scale(2, 2);
+const [small, sg] = make(W / 8, H / 8);
+const falling = Array.from({length: 90}, () => [Math.random() * W, Math.random() * H, 18 + Math.random() * 40, Math.random() * 6]);
+let particles = [], last = 0, t = 0, held = false, sparks = [], beat = -1;
+const frost = chars.map(ch => glyph(ch, "#eef6ff", "#9db8d8"));
+function burst(x, y, count, speed) {
+  const tint = ["#ff5c7a", "#ffcd5a", "#ffd6e0", "#9fd0ff"][Math.floor(Math.random() * 4)];
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * 7, v = speed * (.4 + Math.random() * .6);
+    sparks.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1.3, tint, size: 8 + Math.random() * 10});
+  }
+}
+function tap(e) {
+  held = true;
+  if (t > 20) { t = 0; sparks = []; return; }
+  if (t > 9 && e.clientX !== undefined) {
+    const r = document.getElementById("c").getBoundingClientRect();
+    burst((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height, 40, 190);
+  }
+}
+// настоящее 3D-сердце: точки на поверхности и нормали к ним
+const F = (x, y, z) => (x*x + 2.25*y*y + z*z - 1) ** 3 - x*x*z*z*z - .1125*y*y*z*z*z;
+const surface = [];
+for (let i = 0, M = 36000; i < M; i++) {
+  const dz = 1 - 2 * (i + .5) / M, q = Math.sqrt(1 - dz * dz), a = i * 2.39996;
+  const dx = q * Math.cos(a), dy = q * Math.sin(a);
+  let lo = 0, hi = 2;
+  for (let j = 0; j < 18; j++) { const m = (lo + hi) / 2; F(dx*m, dy*m, dz*m) < 0 ? lo = m : hi = m; }
+  const x = dx * lo, y = dy * lo, z = dz * lo, e = .001;
+  const nx = F(x+e,y,z) - F(x-e,y,z), ny = F(x,y+e,z) - F(x,y-e,z), nz = F(x,y,z+e) - F(x,y,z-e);
+  const l = Math.hypot(nx, ny, nz) || 1;
+  surface.push([x, y, z, nx / l, ny / l, nz / l]);
+}
+function heartCells(t) {
+  const yaw = Math.sin((t - 11.5) * .8) * .65, c = Math.cos(yaw), s = Math.sin(yaw);
+  depth.fill(-1e9); level.fill(-1);
+  for (const [x, y, z, nx, ny, nz] of surface) {
+    const col = Math.floor((W / 2 + (x * c - y * s) * 180) / CW), row = Math.floor((H * .48 - z * 180) / CH);
+    const cell = row * COLS + col, d = x * s + y * c;
+    if (d <= depth[cell]) continue;
+    const rx = nx * c - ny * s, ry = nx * s + ny * c;
+    const lit = Math.max(0, -.55 * rx + .6 * ry + .58 * nz);
+    const rim = (1 - Math.max(0, ry)) ** 3 * .45;
+    depth[cell] = d; level[cell] = Math.floor(clamp(.08 + .6 * lit + .35 * lit ** 12 + rim) * 31);
+  }
+  const out = [];
+  for (let cell = 0; cell < level.length; cell++) if (level[cell] >= 0) {
+    const col = cell % COLS, row = Math.floor(cell / COLS);
+    out.push([col * CW, row * CH, glyphs[level[cell]][(col + row * 3) % chars.length]]);
+  }
+  return out;
+}
+addEventListener("pointerdown", tap);
+for (const e of ["pointerup", "pointercancel", "blur"]) addEventListener(e, () => held = false);
+addEventListener("keydown", e => { if (e.code === "Space") tap(e); });
+addEventListener("keyup", () => held = false);
+addEventListener("contextmenu", e => e.preventDefault());
+
+function frame(now) {
+  const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+  if (held || t >= 5) t += dt; else t = Math.max(0, t - dt * 1.5);
+  fg.clearRect(0, 0, W, H);
+  if (t < 9) {
+    render(t); particles = [];
+    for (let cell = 0; cell < level.length; cell++) {
+      if (level[cell] < 0) continue;
+      const cx = cell % COLS, row = Math.floor(cell / COLS), i = (cx + row * 3) % chars.length;
+      const x = cx * CW, y = row * CH;
+      const iced = t > 5.5 && level[cell] > 33 - 14 * clamp((t - 5.5) / 3) && (cx * 7 + row * 13) % 5 < 3;
+      const g = t > 3 && Math.hypot(x - W / 2, y - H * .47) < 14 ? yellow[i] : iced ? frost[i] : glyphs[level[cell]][i];
+      fg.drawImage(g, x, y, CW, CH);
+      particles.push({x, y, g});
+    }
+  } else {
+    const k = ease((t - 9) / 2.5), swirl = Math.sin(Math.PI * k) * 2.2;
+    const s = 1 + (k === 1 ? .06 * Math.max(0, Math.sin(t * 5.5)) ** 6 : 0);
+    const b = Math.floor((t * 5.5 - Math.PI / 2) / (2 * Math.PI));
+    if (t > 11.5 && b !== beat) { beat = b; burst(W / 2, H * .46, 18, 260); }
+    if (t > 14 && Math.random() < dt * 1.6) burst(60 + Math.random() * 420, 110 + Math.random() * 200, 45, 170);
+    const heart = heartCells(t);
+    (k === 1 ? heart.map(([x, y, g]) => ({x, y, g})) : particles).forEach((p, i) => {
+      const [hx, hy, hg] = heart[i % heart.length];
+      const dx = mix(p.x, hx, k) - W / 2, dy = mix(p.y, hy, k) - H * .47;
+      const c = Math.cos(swirl), n = Math.sin(swirl);
+      fg.drawImage(k > .6 ? hg : p.g, W / 2 + (dx * c - dy * n) * s, H * .47 + (dx * n + dy * c) * s, CW, CH);
+    });
+  }
+  ctx.clearRect(0, 0, W, H);
+  sg.clearRect(0, 0, small.width, small.height);
+  sg.drawImage(flower, 0, 0, small.width, small.height);
+  ctx.globalAlpha = .55; ctx.drawImage(small, 0, 0, W, H); ctx.globalAlpha = 1;
+  ctx.drawImage(flower, 0, 0, W, H);
+  ctx.fillStyle = "rgba(235,242,255,.7)";
+  for (const f of falling) {
+    f[1] = (f[1] + f[2] * dt) % H;
+    ctx.beginPath(); ctx.arc(f[0] + Math.sin(now / 900 + f[3]) * 25, f[1], f[2] / 22, 0, 7); ctx.fill();
+  }
+  ctx.textAlign = "center";
+  sparks = sparks.filter(q => (q.life -= dt) > 0);
+  for (const q of sparks) {
+    q.vy += 90 * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+    ctx.globalAlpha = clamp(q.life); ctx.fillStyle = q.tint; ctx.font = q.size + "px serif";
+    ctx.fillText("\u2665\uFE0E", q.x, q.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#e1c8cd"; ctx.textAlign = "center";
+  ctx.font = "300 30px system-ui, sans-serif";
+  if (t < 5) ctx.fillText(t > 0 ? "не отпускай…" : "нажми и держи", W / 2, 60);
+  else ctx.fillText(TITLE.slice(0, Math.floor((t - 5) * 8)), W / 2, 60);
+  if (t > 12) {
+    ctx.globalAlpha = clamp(t - 12); ctx.fillText("с наступающим", W / 2, 650);
+    ctx.fillText("новым годом, роднуля <3", W / 2, 688);
+    ctx.globalAlpha = clamp(t - 14); ctx.font = "300 22px system-ui, sans-serif";
+    ctx.fillText("пусть в нём будет много тепла", W / 2, 728);
+    ctx.globalAlpha = 1;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
