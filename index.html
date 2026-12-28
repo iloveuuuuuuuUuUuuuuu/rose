@@ -20,6 +20,16 @@
     font: 600 20px system-ui, sans-serif; color: #441224; background: #ffe1e1; border: 0; border-radius: 99px; padding: 14px 34px; }
   #again[hidden] { display: none; }
 </style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+try {
+  const tg = window.Telegram.WebApp;
+  tg.ready(); tg.expand();
+  if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes();
+  const phone = tg.platform === "ios" || tg.platform === "android";
+  if (phone && tg.isVersionAtLeast("8.0")) tg.requestFullscreen();
+} catch (e) {}
+</script>
 </head>
 <body>
 <canvas id="c" role="img" aria-label="Роза из слов «я люблю тебя»"></canvas>
