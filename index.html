@@ -122,16 +122,22 @@ let unlocked = false, going = false;
 // пробуем заиграть сразу; если телефон не даст, музыка начнётся с первого касания
 m.volume = .7; m.play().catch(() => {});
 // телефон разрешает звук только после касания: ловим момент, когда палец отпускают
+let primed = false;
 function unlock() {
-  if (unlocked || going) return;
-  m.volume = .7;
-  m.play().then(() => unlocked = true).catch(() => {});
-  v.play().catch(() => {}); v.pause();
+  if (going) return;
+  if (m.paused) m.play().then(() => unlocked = true).catch(() => {});
+  else unlocked = true;
+  // видео «разогреваем» один раз и без звука, чтобы оно не перебивало музыку
+  if (!primed) {
+    primed = true; v.muted = true;
+    v.play().catch(e => { if (e.name === "NotAllowedError") primed = false; });
+    v.pause(); v.muted = false;
+  }
 }
 for (const e of ["touchend", "pointerup", "click", "keyup"]) addEventListener(e, unlock);
 // сначала из ещё невидимого видео идёт только звук нарастания (1,8 с)
 function prank() {
-  going = true; m.pause(); v.currentTime = 0;
+  going = true; m.pause(); v.muted = false; v.currentTime = 0;
   v.play().catch(() => { v.muted = true; v.play(); });
 }
 function reveal() {
